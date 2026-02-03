@@ -1,10 +1,7 @@
--- Create a module table that will be returned at the end
 local M = {}
 
 -- Get the text currently visually selected in the buffer
 local function get_visual_selection()
-  local buf = 0
-
   local start = vim.fn.getpos("v")
   local finish = vim.fn.getpos(".")
 
@@ -13,6 +10,7 @@ local function get_visual_selection()
   local end_line   = finish[2]
   local end_col    = finish[3]
 
+  -- normalize order
   if start_line > end_line or (start_line == end_line and start_col > end_col) then
     start_line, end_line = end_line, start_line
     start_col, end_col = end_col, start_col
@@ -20,7 +18,7 @@ local function get_visual_selection()
 
   local lines = vim.fn.getline(start_line, end_line)
   if #lines == 0 then
-    return {}, start_line
+    return {}
   end
 
   lines[1] = string.sub(lines[1], start_col)
@@ -31,7 +29,7 @@ local function get_visual_selection()
     lines[#lines] = string.sub(lines[#lines], 1, end_col)
   end
 
-  return lines, start_line
+  return lines
 end
 
 -- Get current file path relative to cwd
@@ -40,20 +38,16 @@ local function get_relative_path()
   return vim.fn.fnamemodify(full_path, ":.")
 end
 
--- Generate timestamped filename
+-- Generate output filename
 local function get_outfile()
   local timestamp = os.date("%Y-%m-%d_%H-%M-%S")
   local name = "snapshoot_" .. timestamp .. ".png"
-
   local home = os.getenv("HOME") or os.getenv("USERPROFILE")
-  local pictures = home .. "/Pictures"
-
-  return pictures .. "/" .. name
+  return home .. "/Pictures/" .. name
 end
 
--- Main function
 function M.snap_code()
-  local lines, start_line = get_visual_selection()
+  local lines = get_visual_selection()
   if #lines == 0 then
     vim.notify("No lines selected!", vim.log.levels.WARN)
     return
@@ -93,7 +87,7 @@ height = len(lines) * line_height + padding * 2 + header_height
 img = Image.new("RGB", (width, height), color="white")
 draw = ImageDraw.Draw(img)
 
-# draw file path (top-left)
+# draw path (top-left)
 draw.text((padding, padding), path, fill="black", font=font)
 
 # draw code
@@ -107,10 +101,17 @@ END
 ]], tmp_file, out_file)
 
   vim.fn.system(cmd)
-  vim.notify("Saved snapshot: " .. out_file, vim.log.levels.INFO)
+
+  -- leave visual mode
+  vim.api.nvim_feedkeys(
+    vim.api.nvim_replace_termcodes("<Esc>", true, false, true),
+    "n",
+    true
+  )
+
+  vim.notify("Code snapshotted!", vim.log.levels.INFO)
 end
 
--- Setup function
 function M.setup()
   vim.keymap.set("v", "<leader>ss", M.snap_code, {
     desc = "Snapshoot selected code",
